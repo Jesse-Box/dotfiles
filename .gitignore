@@ -1,0 +1,4 @@
+# Machine-local devenv config: holds an absolute coderoot path that cannot be
+# made portable (devenv reads it without expanduser), and `devenv bootstrap`
+# rewrites it. Defaults to ~/code when absent, so it needs no tracking.
+.config/sentry-devenv/config.ini
