@@ -173,6 +173,38 @@ Because of this:
 - You never edit the symlinked files directly
 - Running `stow .` again will only create new symlinks for new files — existing links do not need to be refreshed
 
+## Agent rules
+
+Instructions for AI coding agents are versioned here too, so every machine shares one set of rules.
+
+```text
+$HOME
+├─ .agents/
+│  ├─ AGENTS.md                           → symlink
+│  └─ skills/
+│     └─ herdr-orchestration/             → symlink
+├─ .claude/
+│  └─ CLAUDE.md                           → symlink
+└─ dotfiles/
+   ├─ .agents/
+   │  ├─ AGENTS.md                          (real file, the source of truth)
+   │  └─ skills/herdr-orchestration/
+   └─ .claude/
+      └─ CLAUDE.md  →  ../.agents/AGENTS.md
+```
+
+`.agents/AGENTS.md` holds the rules themselves and is deliberately harness-agnostic — it assumes nothing
+about which agent reads it. Each harness then gets a pointer at the filename it expects:
+`.claude/CLAUDE.md` is a symlink back to `AGENTS.md`, committed as a symlink, so Claude Code reads the
+same file. Adding another harness means adding one more pointer, not another copy of the rules.
+
+Skills live under `.agents/skills/` because `~/.agents/skills` is already shared between agent tools on
+this setup, so a skill written once is visible to all of them.
+
+Note that `~/.claude` and `~/.agents` hold a lot of unmanaged state — caches, logs, per-project history.
+Because stow only folds a directory that does not already exist, it descends into both and links the
+individual files listed above, leaving everything else alone.
+
 ## FAQ
 
 ### Stow reports existing files and suggests `stow --adopt`. What does that mean?
