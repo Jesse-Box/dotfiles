@@ -122,16 +122,8 @@ alias zshrc="vi .zshrc"
 alias ls="ls -lah --color"
 alias nas="ssh jessebox@192.168.178.22 -p24"
 
-# direnv (used for Sentry Development Environment)
-if [[ $(uname) == "Darwin" ]]; then
-    eval "$(direnv hook zsh)"
-    export PATH="$HOME/.local/bin:$PATH"
-
-    [[ -r "$HOME/.config/zsh/claude-or.zsh" ]] && source "$HOME/.config/zsh/claude-or.zsh"
-fi
+# Sentry development environment
+[[ -r "$HOME/.config/zsh/sentry.zsh" ]] && source "$HOME/.config/zsh/sentry.zsh"
 
 # To customize prompt, run `p10k configure` or edit ~/dotfiles/.p10k.zsh.
 [[ ! -f ~/dotfiles/.p10k.zsh ]] || source ~/dotfiles/.p10k.zsh
-
-# sentry
-fpath=("/Users/jessebox/.local/share/zsh/site-functions" $fpath)
