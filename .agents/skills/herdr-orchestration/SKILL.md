@@ -28,9 +28,11 @@ herdr-claude-or --check <pane_id>         # verify only, start nothing
 
 It pre-flights the pane, sources the helper so panes older than it still work, primes the shell, confirms via `claude auth status` that Claude Code will use the token rather than the subscription, confirms OpenRouter accepts the key, then starts the agent. A non-zero exit means it did not happen and the message says what to do; `op signin` is the usual answer. The verification exists because a primed-*looking* worker can silently bill the subscription, which no amount of reading the output tells you.
 
-Two things the script cannot enforce, so they stay knowledge:
+A primed worker's banner reads `API Usage Billing` where a subscription worker reads `Claude Max` — a quick visual confirmation in the pane.
 
-**If a primed worker errors on an unknown model**, set the model explicitly. Verified: OpenRouter's catalogue exposes Anthropic models only as `anthropic/`-prefixed ids (`anthropic/claude-opus-5`), carries no bare `claude-*` ids, and the Claude Code binary contains no OpenRouter-specific normalization — while Claude Code sends its own bare ids such as `claude-opus-5[1m]`. Whether OpenRouter's Anthropic-compatible endpoint maps those itself has not been tested. If it does not, set `ANTHROPIC_MODEL` and `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL` to `anthropic/`-prefixed ids; the haiku default matters too, since background work uses a small model.
+Two things the script does not cover:
+
+**Model ids need no overrides — resolved.** Claude Code sends its own bare ids (`claude-opus-5[1m]`) and OpenRouter's catalogue lists Anthropic models only as `anthropic/`-prefixed, but its Anthropic-compatible endpoint normalizes them: a primed worker completed a turn on Opus 5 with nothing set. Do not set `ANTHROPIC_MODEL` or `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL` pre-emptively; reach for them only if a real failure names an unknown model.
 
 **Routing does not survive into child processes.** The binary strips `ANTHROPIC_BASE_URL`, `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS` from the environment it builds for a child, and drops `ANTHROPIC_AUTH_TOKEN` whenever a base URL is set, on the path that sets `CLAUDE_PTY_HOST_EXEC=1`. Verified in the binary; not observed at runtime. Treat a primed worker's own background agents as billing to the subscription unless proven otherwise.
 
