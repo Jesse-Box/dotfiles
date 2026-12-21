@@ -48,9 +48,9 @@ Do **not** verify routing with a `claude -p` round trip. `apiKeySource` reports 
 
 Never pass the token through `pane split --env` — it would land in argv. Note that once a pane is primed, `ps eww` exposes the environment to any process running as the same user; that is inherent to this approach, so prime only the pane that needs it.
 
-**Open risk, unverified.** Claude Code sends its own model ids (e.g. `claude-opus-5[1m]`); OpenRouter's catalogue carries no bare `claude-*` ids, only `anthropic/`-prefixed ones, and the binary contains no OpenRouter-specific normalization. `claude-or-env` sets none of `ANTHROPIC_MODEL` or `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL`. If a primed worker errors on an unknown model, set those first — including the haiku default, since background work uses a small model.
+**If a primed worker errors on an unknown model**, set the model explicitly. Verified: OpenRouter's catalogue exposes Anthropic models only as `anthropic/`-prefixed ids (`anthropic/claude-opus-5`), carries no bare `claude-*` ids, and the Claude Code binary contains no OpenRouter-specific normalization — while Claude Code sends its own bare ids such as `claude-opus-5[1m]`. Whether OpenRouter's Anthropic-compatible endpoint maps those itself has not been tested. If it does not, set `ANTHROPIC_MODEL` and `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL` to `anthropic/`-prefixed ids; the haiku default matters too, since background work uses a small model.
 
-**Second unverified caveat.** In `exec` launch mode Claude Code deletes `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` from child environments, so background agents spawned *by* a primed worker would silently fall back off OpenRouter.
+**Routing does not survive into child processes.** The binary strips `ANTHROPIC_BASE_URL`, `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS` from the environment it builds for a child, and drops `ANTHROPIC_AUTH_TOKEN` whenever a base URL is set, on the path that sets `CLAUDE_PTY_HOST_EXEC=1`. Verified in the binary; not observed at runtime. Treat a primed worker's own background agents as billing to the subscription unless proven otherwise.
 
 ## Starting work
 
