@@ -14,16 +14,43 @@ These apply when `HERDR_ENV=1` and I am acting as an orchestrator pane delegatin
 - The pane I run in is the **orchestrator**. It delegates, collects, and reports; it does not take on long-running work that would make it unresponsive.
 - An agent's Herdr name is always its **pane label**, verbatim. Never name an agent by role. Labels move between panes, so re-read `herdr pane list --workspace "$HERDR_WORKSPACE_ID"` immediately before `agent start`.
 - Pane and tab labels come from Star Trek: a character or a ship's department (`engineering`, `sickbay`, `ops`, `stellar-cartography`). Check the live labels first and don't reuse one.
-- Workers default to agent kind `claude`, which bills to the Claude subscription.
-- To route a worker to the OpenRouter org budget instead, prime the pane's shell first and then start the agent normally — Herdr still recognises it as a `claude` agent, because it is one:
-
-  ```bash
-  herdr pane run <pane_id> "claude-or-env"
-  herdr agent start <label> --kind claude --pane <pane_id>
-  ```
-
-  This needs an active `op signin`. Never pass the token through `pane split --env`: it would land in argv and show up in process listings.
+- Workers default to agent kind `claude`, which bills to the Claude subscription. To put one on the OpenRouter org budget instead, follow *Routing to OpenRouter* below.
 - A long-lived pane can hold a stale shell function that shadows the `claude` binary, which makes `agent start` time out with the wrapper's error rather than launching. Check with `pane run <pane_id> "type -a claude"` before assuming the agent kind is at fault.
+
+### Routing to OpenRouter
+
+Prime the pane's shell, verify where traffic will go, then start the agent normally. Herdr still recognises it as a `claude` agent — detection runs off the `SessionStart` hook in `~/.claude/settings.json` plus terminal-title matching, not the startup banner.
+
+Needs an active `op signin`. `op whoami` succeeding proves only that a session exists — it says nothing about the vault, the item, or the field resolving.
+
+1. Prime and confirm the routing took. No model call, no tokens, well under a second:
+
+   ```bash
+   herdr pane run <pane_id> "claude-or-env && claude auth status"
+   ```
+
+   - `"authMethod": "oauth_token"` with no `subscriptionType` — routing took. This is the goal.
+   - `"authMethod": "claude.ai"` with `"subscriptionType": "max"` — the env did not take; still billing the subscription.
+   - an `"apiKeySource": "ANTHROPIC_API_KEY"` line — a stray real key is set, and sending both credentials makes the API reject the request.
+   - Ignore `apiProvider`; it reads `firstParty` regardless of base URL.
+
+2. Confirm the credential itself:
+
+   ```bash
+   herdr pane run <pane_id> 'printf "header = \"Authorization: Bearer %s\"\n" "$ANTHROPIC_AUTH_TOKEN" | curl -s -o /dev/null -w "%{http_code}\n" --config - https://openrouter.ai/api/v1/key'
+   ```
+
+   `200` valid, `401` bad or expired. Piping via `--config -` keeps the token out of argv and therefore out of `ps`; never use the `-H "Authorization: Bearer $TOKEN"` form.
+
+3. `herdr agent start <label> --kind claude --pane <pane_id>`, then optionally `agent prompt <label> "reply with PONG" --wait` for a real end-to-end check.
+
+Do **not** verify routing with a `claude -p` round trip. `apiKeySource` reports `none` under both the subscription and an auth token, so a successful reply is indistinguishable from the env never having taken effect. Never probe with `--bare` either: its auth is strictly `ANTHROPIC_API_KEY` or `apiKeyHelper`, which breaks the auth-token path outright.
+
+Never pass the token through `pane split --env` — it would land in argv. Note that once a pane is primed, `ps eww` exposes the environment to any process running as the same user; that is inherent to this approach, so prime only the pane that needs it.
+
+**Open risk, unverified.** Claude Code sends its own model ids (e.g. `claude-opus-5[1m]`); OpenRouter's catalogue carries no bare `claude-*` ids, only `anthropic/`-prefixed ones, and the binary contains no OpenRouter-specific normalization. `claude-or-env` sets none of `ANTHROPIC_MODEL` or `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL`. If a primed worker errors on an unknown model, set those first — including the haiku default, since background work uses a small model.
+
+**Second unverified caveat.** In `exec` launch mode Claude Code deletes `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` from child environments, so background agents spawned *by* a primed worker would silently fall back off OpenRouter.
 
 ## Starting work
 
