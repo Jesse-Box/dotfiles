@@ -6,37 +6,46 @@ die() { printf 'herdr-claude-or: %s\n' "$1" >&2; exit 1; }
 usage() {
   cat >&2 <<'USAGE'
 usage: herdr-claude-or <pane_id> <agent_label>
-       herdr-claude-or --check <pane_id>
+       herdr-claude-or --check  <pane_id>
+       herdr-claude-or --revert <pane_id> [agent_label]
 
 Primes a Herdr pane's shell for OpenRouter, verifies that Claude Code will use
 the token rather than the subscription, verifies the credential, then starts the
 agent. Any failure exits non-zero and says what to do about it.
 
---check runs the verification and stops before starting an agent.
+--check  runs the verification and stops before starting an agent.
+--revert puts a pane back on the Claude subscription: exits the agent, clears the
+         OpenRouter environment, confirms the subscription is in use, and starts
+         the agent again. The label defaults to the pane's own label.
 USAGE
   exit 2
 }
 
-check_only=0
+mode=start
 case "${1-}" in
-  --check)   check_only=1; shift ;;
+  --check)   mode=check;  shift ;;
+  --revert)  mode=revert; shift ;;
   -h|--help) usage ;;
 esac
 
 [[ $# -ge 1 ]] || usage
 pane="$1"
 label="${2-}"
-if (( ! check_only )) && [[ -z "$label" ]]; then usage; fi
+if [[ "$mode" == start && -z "$label" ]]; then usage; fi
 
 command -v herdr >/dev/null 2>&1 || die "herdr is not on PATH"
 [[ "${HERDR_ENV-}" == 1 ]] || die "not running inside Herdr (HERDR_ENV is not 1)"
 
-herdr pane get "$pane" >"${TMPDIR:-/tmp}/hco-pane.$$" 2>&1 || die "no such pane: $pane"
-if grep -q '"agent"' "${TMPDIR:-/tmp}/hco-pane.$$"; then
-  rm -f "${TMPDIR:-/tmp}/hco-pane.$$"
+pane_json="${TMPDIR:-/tmp}/hco-pane.$$"
+herdr pane get "$pane" >"$pane_json" 2>&1 || die "no such pane: $pane"
+if [[ "$mode" != revert ]] && grep -q '"agent"' "$pane_json"; then
+  rm -f "$pane_json"
   die "pane $pane already hosts an agent; pick an empty pane at a shell prompt"
 fi
-rm -f "${TMPDIR:-/tmp}/hco-pane.$$"
+if [[ -z "$label" ]]; then
+  label="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["result"]["pane"].get("label") or "")' "$pane_json" 2>/dev/null || true)"
+fi
+rm -f "$pane_json"
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/herdr-claude-or.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
@@ -53,6 +62,45 @@ pane_exec() {
   done
   die "timed out waiting for pane $pane — is it at an interactive shell prompt?"
 }
+
+if [[ "$mode" == revert ]]; then
+  [[ -n "$label" ]] || die "could not determine an agent label for $pane; pass one explicitly"
+
+  # Ctrl+C only clears Claude Code's input and Ctrl+D is unreliable; /exit quits.
+  if herdr agent get "$label" >/dev/null 2>&1; then
+    herdr agent prompt "$label" "/exit" >/dev/null 2>&1 || true
+    for (( i = 0; i < 60; i++ )); do
+      herdr agent get "$label" >/dev/null 2>&1 || break
+      sleep 0.5
+    done
+    if herdr agent get "$label" >/dev/null 2>&1; then
+      die "agent '$label' did not exit; quit it in the pane, then retry"
+    fi
+  fi
+
+  if ! pane_exec 'unset ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY OPENROUTER_API_KEY; claude auth status' 60; then
+    sed 's/^/    /' "$tmp/out" >&2
+    die "could not read auth status after clearing the environment"
+  fi
+
+  python3 - "$tmp/out" <<'AUTHCHECK'
+import json, sys
+raw = open(sys.argv[1]).read()
+i = raw.find('{')
+if i < 0:
+    sys.exit("herdr-claude-or: no JSON from 'claude auth status':\n" + raw[:400])
+d = json.loads(raw[i:])
+if d.get('authMethod') == 'oauth_token' or not d.get('subscriptionType'):
+    sys.exit(f"herdr-claude-or: still not on the subscription (authMethod={d.get('authMethod')!r})")
+print(f"ok: back on the subscription (authMethod={d.get('authMethod')}, {d.get('subscriptionType')})")
+AUTHCHECK
+
+  if ! herdr agent start "$label" --kind claude --pane "$pane" >/dev/null; then
+    die "environment cleared but 'agent start' failed for '$label' in $pane"
+  fi
+  printf "ok: agent '%s' restarted in %s on the subscription\n" "$label" "$pane"
+  exit 0
+fi
 
 # 1. A stale shell function shadowing the binary makes `agent start` time out opaquely.
 if pane_exec 'type -a claude 2>/dev/null | head -1' 20; then
@@ -110,7 +158,7 @@ case "$code" in
   *)   die "unexpected response from OpenRouter (HTTP ${code:-none})" ;;
 esac
 
-if (( check_only )); then
+if [[ "$mode" == check ]]; then
   printf 'ok: all checks passed; no agent started (--check)\n'
   exit 0
 fi
