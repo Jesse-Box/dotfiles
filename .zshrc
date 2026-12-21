@@ -23,6 +23,8 @@ source "${ZINIT_HOME}/zinit.zsh"
 # Adds Powerlevel10k
 zinit light romkatv/powerlevel10k
 
+(( ${path[(I)$HOME/.local/bin]} )) || path=("$HOME/.local/bin" $path)
+
 # Sentry development environment
 [[ -r "$HOME/.config/zsh/sentry.zsh" ]] && source "$HOME/.config/zsh/sentry.zsh"
 
