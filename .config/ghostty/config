@@ -50,3 +50,4 @@ window-padding-y = 8
 # resize-overlay-duration = 4s 200ms
 
 theme = Catppuccin Frappe
+keybind = shift+enter=text:\x1b\r
