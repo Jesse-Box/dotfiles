@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+die() { printf 'herdr-claude-or: %s\n' "$1" >&2; exit 1; }
+
+usage() {
+  cat >&2 <<'USAGE'
+usage: herdr-claude-or <pane_id> <agent_label>
+       herdr-claude-or --check <pane_id>
+
+Primes a Herdr pane's shell for OpenRouter, verifies that Claude Code will use
+the token rather than the subscription, verifies the credential, then starts the
+agent. Any failure exits non-zero and says what to do about it.
+
+--check runs the verification and stops before starting an agent.
+USAGE
+  exit 2
+}
+
+check_only=0
+case "${1-}" in
+  --check)   check_only=1; shift ;;
+  -h|--help) usage ;;
+esac
+
+[[ $# -ge 1 ]] || usage
+pane="$1"
+label="${2-}"
+if (( ! check_only )) && [[ -z "$label" ]]; then usage; fi
+
+command -v herdr >/dev/null 2>&1 || die "herdr is not on PATH"
+[[ "${HERDR_ENV-}" == 1 ]] || die "not running inside Herdr (HERDR_ENV is not 1)"
+
+herdr pane get "$pane" >"${TMPDIR:-/tmp}/hco-pane.$$" 2>&1 || die "no such pane: $pane"
+if grep -q '"agent"' "${TMPDIR:-/tmp}/hco-pane.$$"; then
+  rm -f "${TMPDIR:-/tmp}/hco-pane.$$"
+  die "pane $pane already hosts an agent; pick an empty pane at a shell prompt"
+fi
+rm -f "${TMPDIR:-/tmp}/hco-pane.$$"
+
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/herdr-claude-or.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+
+# Run a command in the pane; leaves combined output in $tmp/out, returns its exit code.
+pane_exec() {
+  local cmd="$1" limit="${2:-60}" i
+  rm -f "$tmp/out" "$tmp/rc"
+  herdr pane run "$pane" "{ ${cmd} ; } >'$tmp/out' 2>&1; printf '%s' \$? >'$tmp/rc'" >/dev/null 2>&1 \
+    || die "could not send a command to pane $pane"
+  for (( i = 0; i < limit * 2; i++ )); do
+    if [[ -s "$tmp/rc" ]]; then return "$(cat "$tmp/rc")"; fi
+    sleep 0.5
+  done
+  die "timed out waiting for pane $pane — is it at an interactive shell prompt?"
+}
+
+# 1. A stale shell function shadowing the binary makes `agent start` time out opaquely.
+if pane_exec 'type -a claude 2>/dev/null | head -1' 20; then
+  if grep -q 'shell function' "$tmp/out"; then
+    die "claude is shadowed by a shell function in $pane. Clear it with:
+    herdr pane run $pane \"unset -f claude\""
+  fi
+else
+  die "'claude' does not resolve in pane $pane"
+fi
+
+# 2. Prime the pane, then ask Claude Code which credential it will actually use.
+# The helper is sourced rather than assumed: a long-lived pane may predate it.
+helper="$HOME/.config/zsh/claude-or.zsh"
+[[ -r "$helper" ]] || die "missing $helper — run 'stow .' in ~/dotfiles"
+
+if ! pane_exec "source '$helper' && claude-or-env && claude auth status" 120; then
+  sed 's/^/    /' "$tmp/out" >&2
+  die "priming failed, see above. A 1Password error there means: op signin"
+fi
+
+python3 - "$tmp/out" <<'PY'
+import json, sys
+raw = open(sys.argv[1]).read()
+i = raw.find('{')
+if i < 0:
+    sys.exit("herdr-claude-or: no JSON from 'claude auth status':\n" + raw[:400])
+try:
+    d = json.loads(raw[i:])
+except Exception as e:
+    sys.exit(f"herdr-claude-or: could not parse auth status ({e}):\n{raw[:400]}")
+method = d.get('authMethod')
+if method == 'claude.ai' or d.get('subscriptionType'):
+    sys.exit(
+        "herdr-claude-or: routing did NOT take — this worker would bill the "
+        f"subscription (authMethod={method!r}, subscriptionType={d.get('subscriptionType')!r})"
+    )
+if d.get('apiKeySource') == 'ANTHROPIC_API_KEY':
+    sys.exit("herdr-claude-or: ANTHROPIC_API_KEY holds a real value; sending both "
+             "credentials gets rejected. Unset it, then retry.")
+if method != 'oauth_token':
+    sys.exit(f"herdr-claude-or: unexpected authMethod {method!r}, expected 'oauth_token'")
+print(f"ok: routing active (authMethod={method})")
+PY
+
+# 3. Confirm the credential itself. --config - keeps the token out of argv and ps.
+if ! pane_exec 'printf "header = \"Authorization: Bearer %s\"\n" "$ANTHROPIC_AUTH_TOKEN" | curl -s -o /dev/null -w "%{http_code}" --config - https://openrouter.ai/api/v1/key' 60; then
+  sed 's/^/    /' "$tmp/out" >&2
+  die "the credential check could not run"
+fi
+code="$(tr -dc '0-9' < "$tmp/out" || true)"
+case "$code" in
+  200) printf 'ok: credential accepted by OpenRouter (HTTP 200)\n' ;;
+  401) die "OpenRouter rejected the key (HTTP 401) — it is wrong or expired" ;;
+  *)   die "unexpected response from OpenRouter (HTTP ${code:-none})" ;;
+esac
+
+if (( check_only )); then
+  printf 'ok: all checks passed; no agent started (--check)\n'
+  exit 0
+fi
+
+herdr agent start "$label" --kind claude --pane "$pane" >/dev/null \
+  || die "checks passed but 'agent start' failed for '$label' in $pane"
+printf "ok: agent '%s' started in %s, routed through OpenRouter\n" "$label" "$pane"
