@@ -14,7 +14,16 @@ These apply when `HERDR_ENV=1` and I am acting as an orchestrator pane delegatin
 - The pane I run in is the **orchestrator**. It delegates, collects, and reports; it does not take on long-running work that would make it unresponsive.
 - An agent's Herdr name is always its **pane label**, verbatim. Never name an agent by role. Labels move between panes, so re-read `herdr pane list --workspace "$HERDR_WORKSPACE_ID"` immediately before `agent start`.
 - Pane and tab labels come from Star Trek: a character or a ship's department (`engineering`, `sickbay`, `ops`, `stellar-cartography`). Check the live labels first and don't reuse one.
-- Workers default to agent kind `claude`.
+- Workers default to agent kind `claude`, which bills to the Claude subscription.
+- To route a worker to the OpenRouter org budget instead, prime the pane's shell first and then start the agent normally — Herdr still recognises it as a `claude` agent, because it is one:
+
+  ```bash
+  herdr pane run <pane_id> "claude-or-env"
+  herdr agent start <label> --kind claude --pane <pane_id>
+  ```
+
+  This needs an active `op signin`. Never pass the token through `pane split --env`: it would land in argv and show up in process listings.
+- A long-lived pane can hold a stale shell function that shadows the `claude` binary, which makes `agent start` time out with the wrapper's error rather than launching. Check with `pane run <pane_id> "type -a claude"` before assuming the agent kind is at fault.
 
 ## Starting work
 

@@ -127,15 +127,18 @@ if [[ $(uname) == "Darwin" ]]; then
     eval "$(direnv hook zsh)"
     export PATH="$HOME/.local/bin:$PATH"
 
-    claude-or() {
+    claude-or-env() {
       local key
       key="$(op read 'op://Employee/OpenRouter API Key - sentry/credential' --account sentry.1password.com)" || return 1
 
-      (export OPENROUTER_API_KEY="${key}"
+      export OPENROUTER_API_KEY="${key}"
       export ANTHROPIC_BASE_URL="https://openrouter.ai/api"
       export ANTHROPIC_AUTH_TOKEN="$OPENROUTER_API_KEY"
       export ANTHROPIC_API_KEY="" # Important: must be explicitly empty
-      command claude "$@")
+    }
+
+    claude-or() {
+      (claude-or-env && command claude "$@")
     }
 fi
 
