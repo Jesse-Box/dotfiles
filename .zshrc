@@ -23,6 +23,9 @@ source "${ZINIT_HOME}/zinit.zsh"
 # Adds Powerlevel10k
 zinit light romkatv/powerlevel10k
 
+# Sentry development environment
+[[ -r "$HOME/.config/zsh/sentry.zsh" ]] && source "$HOME/.config/zsh/sentry.zsh"
+
 # Load completions
 autoload -Uz compinit && compinit
 
@@ -121,6 +124,3 @@ zstyle ':fzf-tab:complete:__zoxide_z:*' fzf-preview 'ls --color $realpath'
 alias zshrc="vi .zshrc"
 alias ls="ls -lah --color"
 alias nas="ssh jessebox@192.168.178.22 -p24"
-
-# Sentry development environment
-[[ -r "$HOME/.config/zsh/sentry.zsh" ]] && source "$HOME/.config/zsh/sentry.zsh"
