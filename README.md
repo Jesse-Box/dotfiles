@@ -101,7 +101,7 @@ needs any one of them, so match the name exactly as the terminal lists it.
 Stow refuses to overwrite a file it does not manage, so list conflicts first:
 
 ```bash
-cd ~/dotfiles && git ls-files | grep -vE '^(README\.md|\.gitignore|packages\.tsv|\.stow-local-ignore)$' | while read -r f; do
+cd ~/dotfiles && git ls-files | grep -vE '^(README\.md|\.gitignore|packages\.tsv|\.stow-local-ignore|\.agents/(AGENTS\.md\.proposed|pr-comment-examples\.md))$' | while read -r f; do
   [ -e "$HOME/$f" ] || continue
   [ "$(readlink -f "$HOME/$f")" = "$(readlink -f "$HOME/dotfiles/$f")" ] || echo "$HOME/$f"
 done
@@ -110,7 +110,7 @@ done
 Back up anything it prints, then move the original aside so stow can take the path:
 
 ```bash
-cd ~/dotfiles && git ls-files | grep -vE '^(README\.md|\.gitignore|packages\.tsv|\.stow-local-ignore)$' | while read -r f; do
+cd ~/dotfiles && git ls-files | grep -vE '^(README\.md|\.gitignore|packages\.tsv|\.stow-local-ignore|\.agents/(AGENTS\.md\.proposed|pr-comment-examples\.md))$' | while read -r f; do
   [ -e "$HOME/$f" ] || continue
   [ "$(readlink -f "$HOME/$f")" = "$(readlink -f "$HOME/dotfiles/$f")" ] && continue
   mv "$HOME/$f" "$HOME/$f.bak"
@@ -169,7 +169,7 @@ with `p10k configure`.
 ### 6. Verify
 
 ```bash
-cd ~/dotfiles && git ls-files | grep -vE '^(README\.md|\.gitignore|packages\.tsv|\.stow-local-ignore)$' | while read -r f; do
+cd ~/dotfiles && git ls-files | grep -vE '^(README\.md|\.gitignore|packages\.tsv|\.stow-local-ignore|\.agents/(AGENTS\.md\.proposed|pr-comment-examples\.md))$' | while read -r f; do
   if [ "$(readlink -f "$HOME/$f")" = "$(readlink -f "$HOME/dotfiles/$f")" ]
   then printf 'linked  %s\n' "$f"; else printf 'MISSING %s\n' "$f"; fi
 done

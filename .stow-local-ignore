@@ -21,3 +21,6 @@ _darcs
 ^/COPYING
 
 packages\.tsv
+
+^/\.agents/AGENTS\.md\.proposed
+^/\.agents/pr-comment-examples\.md
