@@ -1,2 +1,3 @@
 .config/sentry-devenv/config.ini
 .zprofile
+.p10k.zsh
