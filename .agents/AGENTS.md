@@ -18,6 +18,15 @@
 - Where behaviour actually matters to a decision, prefer executing it — a test, a devserver, a one-off script — over reading it.
 - Do not pass comment-derived claims into a delegation prompt as established fact. A delegate cannot tell an inherited assumption from a verified one, so state what was verified and how.
 
+## Reviewing pull requests
+
+- Pin the review to one commit and confirm it is still the branch head — `headRefOid`, and the commits landed after mine — before deriving anything. The description is read live and describes the head, so a finding derived against a commit the branch has moved past is stale, and so is any claim that the description overstates the code.
+- Derive findings from the diff and the code before reading the PR description, so the interrogation isn't anchored to the author's account of the change. Read the description once the findings exist, and reconcile every one of them against it before anything is posted.
+- Stated intent does not make a finding wrong, it changes what the finding claims. Intended and untested becomes a coverage ask — "this is deliberate, nothing holds it" — and intended, tested and already stated in the body is not posted at all.
+- Softening a finding and dropping it take different evidence. Soften on the author's word; drop only after checking the rebuttal against the implementation, and keep the residue that survives. A finding dropped on a claim I never read the code for is invisible to everyone, where a wrong comment at least gets argued with. A finding the description never touches stands as written, and a thin or absent description rebuts nothing.
+- Post findings as inline comments on the lines they concern. The review body carries the verdict, what I ran, and only the findings that have no single line to sit on — never a second telling of what is already inline, already in the description, or someone else's repo to fix.
+- One finding per comment: the effect, the evidence that proves it, and the smallest fix. Cut the derivation that got me there — base-versus-head archaeology, the sweep, the second and third alternative. Past ~500 characters the comment is two findings or a transcript: split it or cut it, never compress it. Two findings sharing one cause are still two comments, with the shared cause in the body.
+
 ## Working across projects
 
 - Derive paths, branch names, package managers, and commands from the live repo, never from an example written in a rules file. These rules follow me across machines with different checkout roots and different tooling installed.
