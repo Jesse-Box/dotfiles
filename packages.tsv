@@ -1,10 +1,10 @@
 role	scope	brew	brew_kind	pacman	pacman_source	ref
 symlink-manager	core	stow	formula	stow	repo	deploy:README.md
 dir-preview	core	tree	formula	tree	repo	invoke:.zshrc:50
-nerd-font	core	font-meslo-lg-nerd-font	cask	ttf-meslo-nerd	repo	setting:.p10k.zsh:114
+nerd-font	core	font-jetbrains-mono-nerd-font	cask	ttf-jetbrains-mono-nerd	repo	invoke:.zshrc:24
 terminal	core-optional	ghostty	cask	ghostty	repo	config:.config/ghostty/config
 editor	core-optional	zed	cask	zed	repo	config:.config/zed/settings.json
-pane-manager	core-optional	herdr	formula	herdr	aur	invoke:.local/bin/herdr-claude-or:36
+multiplexer	core-optional	herdr	formula	herdr	aur	invoke:.local/bin/herdr-claude-or:36
 dir-env	work	direnv	formula	direnv	repo	invoke:.config/zsh/sentry.zsh:3
 secrets-cli	work	1password-cli	cask	1password-cli	aur	invoke:.config/zsh/claude-or.zsh:7
 #
